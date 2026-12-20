@@ -32,7 +32,7 @@ One crate, no dependencies, no `unsafe`, `std` only.
   big_integers: BigIntegers }`. `Options::default()` is the strict set.
 - `Limits { max_input_bytes, max_depth, max_string_bytes, max_array_len, max_object_len, max_nodes }`, each checked
   before the allocation it guards.
-- `encode(&Value, &EncodeOptions) -> Result<Vec<u8>, Error>`; `EncodeOptions { sort_keys, pretty, max_depth }`.
+- `encode(&Value, &EncodeOptions) -> Result<Vec<u8>, Error>`; `EncodeOptions { sort_keys, indent: Option<usize>, max_depth }`.
 - `Error { kind: ErrorKind, offset, line, column }`. `Display` never echoes input bytes.
 
 ## Policies (the RFC leaves these open; each has a test row)
