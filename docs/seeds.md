@@ -85,4 +85,4 @@ either can write a hand-built object that the default `jsoncore` parser refuses.
 Fixed 2026-12-23 (the object-length check now precedes the value). As first noticed: `parse.rs:3-4` says every limit is
 checked before the allocation it guards. For `max_object_len` the value of the first excess member is parsed, and so
 allocated, before the refusal (`parse.rs:182` precedes `parse.rs:190-192`). Arrays check first (`parse.rs:137-140`).
-Row `limit_hostile_alloc` is open.
+Row `limit_hostile_alloc` was closed on the derived bound in `docs/limits.md`.

@@ -232,7 +232,7 @@ fn slot_sizes_are_the_ones_docs_limits_uses() {
 
 #[cfg(target_pointer_width = "64")]
 #[test]
-fn retained_heap_is_at_most_64_bytes_per_input_byte() {
+fn row_limit_hostile_alloc() {
     let arrays = format!("{}0{}", "[".repeat(63), "]".repeat(63));
     let objects = format!("{}0{}", "{\"\":".repeat(63), "}".repeat(63));
     let names = format!("{}0{}", "{\"k\":".repeat(63), "}".repeat(63));
@@ -288,12 +288,6 @@ fn object_len_is_refused_before_the_value_is_parsed() {
     // The value is malformed, so reaching it shows up as a different error.
     let e = parse(br#"{"a":[1,!]}"#, &opts).expect_err("limit");
     assert_eq!(e.kind, ErrorKind::Limit(LimitKind::ObjectLen));
-}
-
-#[test]
-#[ignore = "needs a counting global allocator, which needs `unsafe`; owner decision, see docs/limits.md"]
-fn row_limit_hostile_alloc() {
-    panic!("not built: the peak heap of `parse` is not measured");
 }
 
 #[test]

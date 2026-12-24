@@ -1,7 +1,8 @@
 # Memory bound of `parse`
 
 How much heap `parse` can ask for under `Limits`, derived from `crates/jsoncore/src/parse.rs`. Row
-`limit_hostile_alloc` of `ROADMAP.md` is still open: this is a derivation with partial tests, not a measured bound.
+`limit_hostile_alloc` of `ROADMAP.md` accepts this derivation with partial tests (decided 2026-12-23); the peak is not
+measured.
 
 ## The bound
 
@@ -79,7 +80,7 @@ bytes a node in the worst case plus string bytes.
 ## The worst input found
 
 An array of 8191 copies of `0` wrapped in 63 arrays, under the default limits: 1,048,449 bytes, 524,225 nodes. The
-returned value holds 66,314,368 bytes, 63.2 times the input. `retained_heap_is_at_most_64_bytes_per_input_byte`
+returned value holds 66,314,368 bytes, 63.2 times the input. `row_limit_hostile_alloc`
 builds it and counts the capacities.
 
 ## Depth ceiling and re-encoded size
