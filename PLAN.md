@@ -3,7 +3,7 @@
 Written 2026-12-20. A small, dependency-free, strict, bounded JSON codec for Rust: parse bytes to a `Value`, encode a
 `Value` to bytes, under limits the caller sets. It is a general-purpose library. No feature exists for one consumer.
 
-It was started because a sibling project (`symkit`, whose MCP interface speaks JSON-RPC) found no reusable first-party
+It was started because a sibling project (`symsrvkit`, whose MCP interface speaks JSON-RPC) found no reusable first-party
 JSON library in the workspace (fit check 2026-12-20; `jsoncore` repeats the per-project check of Cargo manifests and
 ROADMAPs and found none either). The seeds are `berkit/crates/berkit/tests/common/json.rs` (a test-only parser: depth
 limit, surrogate pairs, exact `u64`; no input, string or entry limits, no duplicate-key policy) and
