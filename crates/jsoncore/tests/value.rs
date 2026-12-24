@@ -323,3 +323,38 @@ fn deep_debug_pretty() {
         assert!(count.0 > 100_000_000, "{}", count.0);
     });
 }
+
+#[test]
+fn debug_stops_at_the_first_writer_error() {
+    /// Accepts `left` writes, then fails; counts the writes tried after that.
+    struct Budget {
+        left: usize,
+        after: usize,
+    }
+    impl std::fmt::Write for Budget {
+        fn write_str(&mut self, _: &str) -> std::fmt::Result {
+            if self.left == 0 {
+                self.after += 1;
+                return Err(std::fmt::Error);
+            }
+            self.left -= 1;
+            Ok(())
+        }
+    }
+    let value = Value::Object(vec![(
+        "k".to_string(),
+        Value::Array(vec![Value::Null, Value::Bool(true)]),
+    )]);
+    for left in 0..10 {
+        for pretty in [false, true] {
+            let mut out = Budget { left, after: 0 };
+            let result = if pretty {
+                std::fmt::write(&mut out, format_args!("{value:#?}"))
+            } else {
+                std::fmt::write(&mut out, format_args!("{value:?}"))
+            };
+            assert!(result.is_err(), "{left} {pretty}");
+            assert_eq!(out.after, 1, "{left} {pretty}");
+        }
+    }
+}

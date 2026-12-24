@@ -2,12 +2,32 @@
 
 Strict, bounded, dependency-free RFC 8259 JSON codec
 
-Status: scaffold, plan and roadmap only. Nothing here is implemented beyond `name()`; see `PLAN.md` and `ROADMAP.md`.
+Status: the parser and encoder are implemented; the crate is not published (`publish = false`, publishing is the owner's call). See `ROADMAP.md` for the obligations and `docs/policy.md` for the choices RFC 8259 leaves open.
 
 ## Use
 
-    cargo add jsoncore    # after the first publish; the name is not yet reserved
-    cargo run
+Depend on it by path or by git:
+
+```toml
+[dependencies]
+jsoncore = { git = "https://github.com/b1tninja-labs/jsoncore.git" }
+# or, from a sibling checkout:
+# jsoncore = { path = "../jsoncore/crates/jsoncore" }
+```
+
+`parse` takes bytes and `encode` returns them; both are bounded by the options passed in:
+
+```rust
+use jsoncore::{EncodeOptions, Error, Options, Value, encode, parse};
+
+fn main() -> Result<(), Error> {
+    let input = br#"{"name":"jsoncore","ids":[1,2]}"#;
+    let value = parse(input, &Options::default())?;
+    assert_eq!(value.get("name").and_then(Value::as_str), Some("jsoncore"));
+    assert_eq!(encode(&value, &EncodeOptions::default())?, input);
+    Ok(())
+}
+```
 
 ## Develop
 

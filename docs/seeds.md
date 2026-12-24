@@ -21,11 +21,11 @@ Verdicts:
 
 ## Summary
 
-No parser divergence looks like a gap: wherever `jsoncore` refuses what `berkit` accepts, a document chooses it. Two
-items need a decision or an edit:
+No parser divergence looks like a gap: wherever `jsoncore` refuses what `berkit` accepts, a document chooses it. Of the
+two items raised by the review, the second is still open:
 
-1. **U+007F** is written raw by `jsoncore` and as `\u007f` by tlskit (E1). The `encode_escape` row and its test choose
-   raw, but `PLAN.md:10` says the tlskit escaping rule "is the one kept here".
+1. **U+007F** is written raw by `jsoncore` and as `\u007f` by tlskit (E1). Settled: the `encode_escape` row and its test
+   choose raw, and `PLAN.md:10` now says so.
 2. **No value constructors** corresponding to tlskit's `str`, `opt_str` and `obj` (E8). Ergonomics only.
 
 ## Parser (against berkit)
@@ -39,7 +39,7 @@ items need a decision or an edit:
 | P5 | Integers beyond `i64`/`u64` | Kept as text; `as_u64` is `None` (`berkit:75-80`) | `IntegerRange`, or a lossy `F64` on request; the digits cannot be recovered (`parse.rs:398-401`) | deliberate: `PLAN.md:46`, `PLAN.md:71` |
 | P6 | Float overflow | `1e400` accepted as text | `FloatRange` (`parse.rs:404-409`) | deliberate: `PLAN.md:48` |
 | P7 | `-0` | The text `-0` | `F64(-0.0)` (`parse.rs:387-389`) | deliberate: `PLAN.md:47` |
-| P8 | Number length | No limit | `max_number_len`, default 64 bytes (`parse.rs:378-380`, `options.rs:31`) | deliberate: `docs/policy.md`, "Float overflow to infinity". `PLAN.md:33` omits this limit from its list |
+| P8 | Number length | No limit | `max_number_len`, default 64 bytes (`parse.rs:378-380`, `options.rs:31`) | deliberate: `docs/policy.md`, "Float overflow to infinity", and `PLAN.md:33` |
 | P9 | Duplicate names | All members kept; `get` returns the first (`berkit:39-43`, `berkit:278`) | `Reject` by default, `FirstWins` or `LastWins` on request; no mode keeps all (`parse.rs:178-197`, `options.rs:36-46`) | deliberate: `PLAN.md:28`, `PLAN.md:42` |
 | P10 | Depth | Fixed at 200 containers (`berkit:105-106`, `berkit:146-149`) | `max_depth`, default 64, caller may change it (`parse.rs:119-125`, `options.rs:26`). Documents 65 to 200 deep need the option raised | deliberate: `PLAN.md:58` |
 | P11 | Size limits | None on input, string, array, object or value count | All bounded by default (`options.rs:22-33`); input over 1 MiB or an array over 65,536 elements is refused | deliberate: `PLAN.md:33-34`, `PLAN.md:55-56` |
@@ -60,7 +60,7 @@ digits of either case are read, surrogate pairs combine, and lone or mismatched 
 
 | # | Behaviour | tlskit | jsoncore | Verdict |
 |---|---|---|---|---|
-| E1 | U+007F | Written `\u007f` (`tlskit:102-103`), and pinned by `tlskit-cli/tests/audit.rs:271` and `tlskit-cli/tests/formats.rs:121` | Written raw (`encode.rs:168-177`), pinned by `row_encode_escape` in `crates/jsoncore/tests/encode.rs` | deliberate by row `encode_escape` ("everything else is written as UTF-8"), but contradicts `PLAN.md:10`. Both forms are valid RFC 8259. A tlskit migration would change its output and fail those two tests |
+| E1 | U+007F | Written `\u007f` (`tlskit:102-103`), and pinned by `tlskit-cli/tests/audit.rs:271` and `tlskit-cli/tests/formats.rs:121` | Written raw (`encode.rs:168-177`), pinned by `row_encode_escape` in `crates/jsoncore/tests/encode.rs` | deliberate by row `encode_escape` ("everything else is written as UTF-8"), as `PLAN.md:10` says. Both forms are valid RFC 8259. A tlskit migration would change its output and fail those two tests |
 | E2 | Numbers | `UInt(u64)` only (`tlskit:12-13`, `tlskit:58-60`) | `I64`, `U64`, `F64` (`encode.rs:124-147`); a non-negative `u64` prints the same digits | deliberate: `PLAN.md:29-30` |
 | E3 | Failure | Infallible (`tlskit:48-52`) | `Result`: `NonFinite` or `Limit(Depth)` (`encode.rs:37`, `encode.rs:108-114`, `encode.rs:129-131`) | deliberate: `PLAN.md:35`, rows `encode_numbers`, `encode_limits` |
 | E4 | Depth | Unlimited recursion (`tlskit:54-85`) | Iterative writer, refuses more than `max_depth` containers, default 64 (`encode.rs:37-105`, `options.rs:85`). A parser limit raised above 64 does not raise this one | deliberate: `PLAN.md:35`, row `encode_limits` |

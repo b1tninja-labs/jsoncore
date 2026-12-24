@@ -30,7 +30,7 @@ One crate, no dependencies, no `unsafe`, `std` only.
   are equal variants and integers are never routed through `f64`.
 - `parse(&[u8], &Options) -> Result<Value, Error>`; `Options { limits: Limits, duplicate_keys: DuplicateKeys,
   big_integers: BigIntegers }`. `Options::default()` is the strict set.
-- `Limits { max_input_bytes, max_depth, max_string_bytes, max_array_len, max_object_len, max_nodes }`, each checked
+- `Limits { max_input_bytes, max_depth, max_string_bytes, max_array_len, max_object_len, max_nodes, max_number_len }`, each checked
   before the allocation it guards.
 - `encode(&Value, &EncodeOptions) -> Result<Vec<u8>, Error>`; `EncodeOptions { sort_keys, indent: Option<usize>, max_depth }`.
 - `Error { kind: ErrorKind, offset, line, column }`. `Display` never echoes input bytes.
@@ -60,11 +60,11 @@ deep value is made iterative so a hand-built value cannot overflow it.
 
 ## Ladder
 
-1. M0 (this shell): plan, roadmap, stubs, RFC map.
+1. M0: plan, roadmap, stubs, RFC map.
 2. M1: `Value`, `Number`, `Error`, `Limits`; grammar, strict rejects, UTF-8, escapes, surrogates (rows `grammar_values` to `surrogates`).
 3. M2: numbers, duplicate keys, limits (rows `numbers_exact` to `limit_hostile_alloc`).
 4. M3: encoder and round trip.
-5. M4: corpus, mutation, hygiene, policy doc; then the owner decides on publishing.
+5. M4: corpus, mutation, hygiene, policy doc; then the owner decides on publishing. M0 to M4 are built (2026-12-23).
 
 ## Deliberate non-goals
 

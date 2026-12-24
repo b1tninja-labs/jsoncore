@@ -18,7 +18,7 @@ set of `key value` lines:
 - `encode <json>`, `encode_options default | sort_keys`, `output <text>`: the value, the encoder options, and the exact
   bytes written.
 
-The row that tests each choice is named after the heading; the corpus files that pin it are under `tests/corpus/`
+Each section names the `ROADMAP.md` rows that test the choice; the corpus files that pin it are under `tests/corpus/`
 (`i_` files are the policy cases, listed in `tests/corpus/README.md`).
 
 ## Duplicate names

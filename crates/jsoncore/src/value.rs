@@ -1,7 +1,7 @@
 //! The document model.
 
 use std::fmt::{self, Write};
-use std::iter;
+use std::{iter, slice};
 
 /// A JSON number, canonically typed: `I64` whenever the integer fits, `U64` only above `i64::MAX`, `F64` for
 /// anything with a fraction or exponent and for `-0`. `F64` is always finite.
@@ -23,7 +23,7 @@ pub enum Number {
 /// [`crate::encode`], which also refuses nesting beyond [`crate::EncodeOptions::max_depth`].
 ///
 /// `clone`, `==` and `Debug` are written by hand to behave as the derived impls would: an `F64` NaN is not equal to
-/// itself, `-0.0 == 0.0`, and `{:?}` and `{:#?}` print the same text. Pretty output indents by depth, so its length
+/// itself, `-0.0 == 0.0`, and `{:?}` and `{:#?}` print the same text (except with a newline as the fill character). Pretty output indents by depth, so its length
 /// grows with the square of the depth; bound that before formatting a deep value with `{:#?}`.
 ///
 /// # Taking ownership of contents
@@ -113,31 +113,53 @@ impl Clone for Value {
     }
 }
 
-/// Iterative: the pairs still to compare wait on a heap stack. There is no shortcut for a value compared with itself,
-/// because a NaN inside it makes it unequal.
+type Member = (String, Value);
+
+/// The pairs still to compare inside one open array or object.
+enum Pairs<'a> {
+    Elements(iter::Zip<slice::Iter<'a, Value>, slice::Iter<'a, Value>>),
+    Members(iter::Zip<slice::Iter<'a, Member>, slice::Iter<'a, Member>>),
+}
+
+/// Iterative, with one entry on the heap stack per open container. Like the derived impl it goes left to right and
+/// stops at the first difference. There is no shortcut for a value compared with itself, because a NaN inside it makes
+/// it unequal.
 impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
-        let mut work = Vec::new();
+        let mut open: Vec<Pairs<'_>> = Vec::new();
         let mut next = Some((self, other));
-        while let Some(pair) = next {
-            match pair {
-                (Value::Null, Value::Null) => {}
-                (Value::Bool(a), Value::Bool(b)) if a == b => {}
-                (Value::Number(a), Value::Number(b)) if a == b => {}
-                (Value::String(a), Value::String(b)) if a == b => {}
-                (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
-                    work.extend(a.iter().zip(b));
+        loop {
+            if let Some(pair) = next.take() {
+                match pair {
+                    (Value::Null, Value::Null) => {}
+                    (Value::Bool(a), Value::Bool(b)) if a == b => {}
+                    (Value::Number(a), Value::Number(b)) if a == b => {}
+                    (Value::String(a), Value::String(b)) if a == b => {}
+                    (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+                        open.push(Pairs::Elements(a.iter().zip(b)));
+                    }
+                    (Value::Object(a), Value::Object(b)) if a.len() == b.len() => {
+                        open.push(Pairs::Members(a.iter().zip(b)));
+                    }
+                    _ => return false,
                 }
-                (Value::Object(a), Value::Object(b))
-                    if a.iter().map(|(k, _)| k).eq(b.iter().map(|(k, _)| k)) =>
-                {
-                    work.extend(a.iter().zip(b).map(|((_, a), (_, b))| (a, b)));
-                }
-                _ => return false,
             }
-            next = work.pop();
+            match open.last_mut() {
+                None => return true,
+                Some(Pairs::Elements(pairs)) => next = pairs.next(),
+                Some(Pairs::Members(pairs)) => {
+                    if let Some(((key_a, a), (key_b, b))) = pairs.next() {
+                        if key_a != key_b {
+                            return false;
+                        }
+                        next = Some((a, b));
+                    }
+                }
+            }
+            if next.is_none() {
+                open.pop();
+            }
         }
-        true
     }
 }
 
@@ -152,30 +174,30 @@ enum Node<'a> {
     Scalar(&'a dyn fmt::Debug),
 }
 
-/// What is left to print.
-enum Step<'a> {
-    /// An item of the innermost open group.
-    Item { node: Node<'a>, first: bool },
-    /// The comma that pretty mode puts after every item.
-    Comma,
-    /// The end of the innermost open group.
-    Close { text: char, empty: bool },
+/// The items still to print inside one open pair of delimiters.
+enum Items<'a> {
+    One(Option<Node<'a>>),
+    Two(Option<Node<'a>>, Option<Node<'a>>),
+    Elements(slice::Iter<'a, Value>),
+    Members(slice::Iter<'a, (String, Value)>),
 }
 
-/// Queues the items of a group and its closing delimiter. The stack is last in, first out, hence the reversal.
-fn group<'a>(
-    steps: &mut Vec<Step<'a>>,
-    items: impl DoubleEndedIterator<Item = Node<'a>> + ExactSizeIterator,
+impl<'a> Items<'a> {
+    fn next(&mut self) -> Option<Node<'a>> {
+        match self {
+            Items::One(only) => only.take(),
+            Items::Two(first, second) => first.take().or_else(|| second.take()),
+            Items::Elements(values) => values.next().map(Node::Value),
+            Items::Members(members) => members.next().map(Node::Member),
+        }
+    }
+}
+
+struct Group<'a> {
+    items: Items<'a>,
     close: char,
-) {
-    steps.push(Step::Close {
-        text: close,
-        empty: items.len() == 0,
-    });
-    steps.extend(items.enumerate().rev().map(|(i, node)| Step::Item {
-        node,
-        first: i == 0,
-    }));
+    /// Whether an item has been printed, which decides where separators go.
+    started: bool,
 }
 
 /// In pretty mode, a line break and `depth` levels of indent.
@@ -187,18 +209,17 @@ fn line(f: &mut fmt::Formatter<'_>, depth: usize) -> fmt::Result {
     Ok(())
 }
 
-/// Iterative, and the same text as the derived impl for `{:?}` and `{:#?}`. Scalars are formatted with the caller's
-/// `Formatter`, so flags such as `{:x?}` and `{:.2?}` reach them too.
+/// Iterative, with one entry on the heap stack per open group, and the same text as the derived impl for `{:?}` and
+/// `{:#?}`. Scalars are formatted with the caller's `Formatter`, so flags such as `{:x?}` and `{:.2?}` reach them too.
 impl fmt::Debug for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let pretty = f.alternate();
-        let mut depth = 0_usize;
-        let mut steps = Vec::new();
+        let mut open: Vec<Group<'_>> = Vec::new();
         let mut next = Some(Node::Value(self));
         loop {
             if let Some(node) = next.take() {
                 // Each arm that does not `continue` opens a group.
-                let opening = match node {
+                let (opening, items, close) = match node {
                     Node::Scalar(scalar) => {
                         scalar.fmt(f)?;
                         continue;
@@ -208,77 +229,66 @@ impl fmt::Debug for Value {
                         continue;
                     }
                     Node::Value(Value::Bool(b)) => {
-                        group(&mut steps, iter::once(Node::Scalar(b)), ')');
-                        "Bool("
+                        ("Bool(", Items::One(Some(Node::Scalar(b))), ')')
                     }
                     Node::Value(Value::Number(n)) => {
-                        group(&mut steps, iter::once(Node::Number(n)), ')');
-                        "Number("
+                        ("Number(", Items::One(Some(Node::Number(n))), ')')
                     }
                     Node::Value(Value::String(s)) => {
-                        group(&mut steps, iter::once(Node::Scalar(s)), ')');
-                        "String("
+                        ("String(", Items::One(Some(Node::Scalar(s))), ')')
                     }
                     Node::Value(Value::Array(a)) => {
-                        group(&mut steps, iter::once(Node::Elements(a)), ')');
-                        "Array("
+                        ("Array(", Items::One(Some(Node::Elements(a))), ')')
                     }
                     Node::Value(Value::Object(m)) => {
-                        group(&mut steps, iter::once(Node::Members(m)), ')');
-                        "Object("
+                        ("Object(", Items::One(Some(Node::Members(m))), ')')
                     }
                     Node::Number(Number::I64(n)) => {
-                        group(&mut steps, iter::once(Node::Scalar(n)), ')');
-                        "I64("
+                        ("I64(", Items::One(Some(Node::Scalar(n))), ')')
                     }
                     Node::Number(Number::U64(n)) => {
-                        group(&mut steps, iter::once(Node::Scalar(n)), ')');
-                        "U64("
+                        ("U64(", Items::One(Some(Node::Scalar(n))), ')')
                     }
                     Node::Number(Number::F64(n)) => {
-                        group(&mut steps, iter::once(Node::Scalar(n)), ')');
-                        "F64("
+                        ("F64(", Items::One(Some(Node::Scalar(n))), ')')
                     }
-                    Node::Elements(a) => {
-                        group(&mut steps, a.iter().map(Node::Value), ']');
-                        "["
-                    }
-                    Node::Members(m) => {
-                        group(&mut steps, m.iter().map(Node::Member), ']');
-                        "["
-                    }
-                    Node::Member((k, v)) => {
-                        group(
-                            &mut steps,
-                            [Node::Scalar(k), Node::Value(v)].into_iter(),
-                            ')',
-                        );
-                        "("
-                    }
+                    Node::Elements(a) => ("[", Items::Elements(a.iter()), ']'),
+                    Node::Members(m) => ("[", Items::Members(m.iter()), ']'),
+                    Node::Member((k, v)) => (
+                        "(",
+                        Items::Two(Some(Node::Scalar(k)), Some(Node::Value(v))),
+                        ')',
+                    ),
                 };
                 f.write_str(opening)?;
-                depth = depth.saturating_add(1);
-                continue;
+                open.push(Group {
+                    items,
+                    close,
+                    started: false,
+                });
             }
-            match steps.pop() {
-                None => return Ok(()),
-                Some(Step::Item { node, first }) => {
-                    if pretty {
-                        line(f, depth)?;
-                        steps.push(Step::Comma);
-                    } else if !first {
-                        f.write_str(", ")?;
+            let depth = open.len();
+            let Some(group) = open.last_mut() else {
+                return Ok(());
+            };
+            if let Some(node) = group.items.next() {
+                if pretty {
+                    if group.started {
+                        f.write_char(',')?;
                     }
-                    next = Some(node);
+                    line(f, depth)?;
+                } else if group.started {
+                    f.write_str(", ")?;
                 }
-                Some(Step::Comma) => f.write_char(',')?,
-                Some(Step::Close { text, empty }) => {
-                    depth = depth.saturating_sub(1);
-                    if pretty && !empty {
-                        line(f, depth)?;
-                    }
-                    f.write_char(text)?;
+                group.started = true;
+                next = Some(node);
+            } else {
+                if pretty && group.started {
+                    f.write_char(',')?;
+                    line(f, depth.saturating_sub(1))?;
                 }
+                f.write_char(group.close)?;
+                open.pop();
             }
         }
     }

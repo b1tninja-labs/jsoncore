@@ -1,4 +1,18 @@
 //! Strict, bounded, dependency-free RFC 8259 JSON codec.
+//!
+//! [`parse`] takes bytes and [`encode`] returns them; both are bounded by the options passed in.
+//!
+//! ```
+//! use jsoncore::{EncodeOptions, Error, Options, Value, encode, parse};
+//!
+//! fn main() -> Result<(), Error> {
+//!     let input = br#"{"name":"jsoncore","ids":[1,2]}"#;
+//!     let value = parse(input, &Options::default())?;
+//!     assert_eq!(value.get("name").and_then(Value::as_str), Some("jsoncore"));
+//!     assert_eq!(encode(&value, &EncodeOptions::default())?, input);
+//!     Ok(())
+//! }
+//! ```
 
 mod encode;
 mod error;
