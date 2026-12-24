@@ -6,7 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 description = "Strict, bounded, dependency-free RFC 8259 JSON codec"
 readme = "../../README.md"
-publish = false # publishing is the owner's decision (ROADMAP.md row `publish`)
+repository.workspace = true
+include = ["/src/**", "/Cargo.toml", "/LICENSE"]
 
 [lints]
 workspace = true

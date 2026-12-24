@@ -47,7 +47,7 @@ its GitHub issue, so do not reword the start of a row that has an issue; edit af
 | [ok] | no_unsafe_no_deps: `unsafe_code` is forbidden, `Cargo.toml` lists no dependency, and the panic lints (`unwrap_used`, `expect_used`, `panic`, `indexing_slicing`) are denied for the library; a test reads the manifest and fails on a `[dependencies]` entry | AGENTS.md | `crates/jsoncore/tests/hygiene.rs` `row_no_unsafe_no_deps`, passed 2026-12-20 |
 | [ok] | docs_policy: `docs/policy.md` states every choice the RFC leaves open: duplicate keys, lone surrogates, BOM, number range, `-0`, U+2028 escaping, top-level scalars; each is a test above | RFC 8259 sections 4, 6, 8, 9 | `crates/jsoncore/tests/docs.rs` `row_docs_policy`, passed 2026-12-20 |
 | [ok] | reuse_review: Before the first release the crate is read against the workspace seeds (`berkit` `tests/common/json.rs`, `tlskit-cli/src/json.rs`) and each divergence is recorded in `docs/seeds.md`; the seeds are not changed by this project | none: review | `docs/seeds.md`, reviewed 2026-12-23 |
-| [open] | publish: Publishing to crates.io (the name `jsoncore` was free on 2026-12-20; `jsonkit` was taken) is the owner's decision; until then `publish = false` | none: owner decision | none: owner decision |
+| [open] | publish: Publishing to crates.io (the name `jsoncore` was free on 2026-12-20; `jsonkit` was taken) is the owner's decision. Preparation is done (2026-12-24: `publish = false` removed, `repository` and `include` set, `cargo publish --dry-run` passes); the upload awaits the owner and nothing is published | none: owner decision | none: owner decision |
 
 ## Deliberate non-goals
 
