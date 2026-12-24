@@ -52,7 +52,11 @@ fn dependency_entries(manifest: &str) -> Vec<(String, String)> {
         if in_dep_table {
             found.push((header.clone(), line.to_string()));
         } else if let Some((key, _)) = line.split_once('=') {
-            if is_dep_key(key.trim()) {
+            // A dotted key such as `dependencies.serde = "1"` names the table in one of its parts.
+            if key
+                .split('.')
+                .any(|part| is_dep_key(part.trim().trim_matches(['"', '\''])))
+            {
                 found.push((header.clone(), line.to_string()));
             }
         }
@@ -98,6 +102,19 @@ fn detector_sees_dependencies() {
     assert_eq!(
         dependency_entries("[package]\ndependencies = { a = \"1\" }\n").len(),
         1
+    );
+    for dotted in [
+        "dependencies.serde = \"1\"\n",
+        "dev-dependencies . rand = \"0.8\"\n",
+        "\"build-dependencies\".cc.version = \"1\"\n",
+        "workspace.dependencies.serde = \"1\"\n",
+        "[target]\n'cfg(unix)'.dependencies.libc = \"0.2\"\n",
+    ] {
+        assert_eq!(dependency_entries(dotted).len(), 1, "{dotted}");
+    }
+    assert_eq!(
+        dependency_entries("[package]\ndescription = \"no.dependencies\"\n").len(),
+        0
     );
 }
 

@@ -72,7 +72,7 @@ Numbers, literals, empty strings and empty containers allocate nothing beyond th
 | `max_array_len` | one array buffer: `32 * next_power_of_two(limit)` | 2 MiB |
 | `max_object_len` | one object: `56 * next_power_of_two(limit)` plus `33 * next_power_of_two(limit * 8 / 7)` of index plus names | 3.5 MiB + 4.1 MiB + names |
 | `max_nodes` | container slots: at most `224 * limit` in all (`128 * limit` without objects) | 224 MiB, not reached within 1 MiB of input |
-| `max_number_len` | nothing: numbers are converted from the input slice | 0 |
+| `max_number_len` | nothing: numbers are converted from the input slice; never above 4096 | 0 |
 
 A caller who needs a smaller footprint lowers `max_input_bytes`; lowering `max_nodes` also helps, at about 224
 bytes a node in the worst case plus string bytes.
@@ -87,8 +87,10 @@ builds it and counts the capacities.
 
 The parser treats any `max_depth` above 512 as 512, because it recurses. Output can be longer than its input (`1E15` is
 written `1000000000000000.0`, a raw U+2028 as six bytes), so re-parsing encoded output under the same limits can be
-refused with `Limit(Input)` or `Limit(NumberLen)`. With `max_number_len` raised to hundreds of kilobytes, std's float
-parser was seen to return wrong values for extreme lexemes; keep it small.
+refused with `Limit(Input)` or `Limit(NumberLen)`.
+
+The parser likewise treats any `max_number_len` above 4096 as 4096: std's float parser was seen to return wrong values
+for lexemes of hundreds of kilobytes (`0.`, 700,000 zeros, `1e700001` is 1.0).
 
 ## Not covered
 

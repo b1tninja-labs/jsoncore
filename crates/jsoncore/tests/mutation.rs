@@ -122,10 +122,10 @@ fn row_no_panic_every_prefix() {
             check(&format!("{name} prefix {end} (LastWins)"), p, &last_wins);
             prefixes += 1;
         }
-        // Every single-byte substitution; long documents are sampled at a stride so the run stays quick.
-        let stride = (doc.len() / 1024).max(1);
+        // Every single-byte substitution at every offset.
+        let before = substitutions;
         let mut buf = doc.clone();
-        for pos in (0..doc.len()).step_by(stride) {
+        for pos in 0..doc.len() {
             let orig = buf.get(pos).copied().unwrap_or(0);
             for b in 0..=255u8 {
                 if let Some(slot) = buf.get_mut(pos) {
@@ -138,6 +138,7 @@ fn row_no_panic_every_prefix() {
                 *slot = orig;
             }
         }
+        assert_eq!(substitutions - before, 256 * doc.len(), "{name}");
     }
     assert!(
         prefixes > 1000 && substitutions > 10_000,

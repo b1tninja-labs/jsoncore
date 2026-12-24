@@ -18,7 +18,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use jsoncore::{
-    BigIntegers, DuplicateKeys, EncodeOptions, ErrorKind, LimitKind, Options, encode, parse,
+    BigIntegers, DuplicateKeys, EncodeOptions, ErrorKind, LimitKind, Options, Value, encode, parse,
 };
 
 fn workspace() -> PathBuf {
@@ -136,6 +136,13 @@ fn kind(name: &str) -> ErrorKind {
     }
 }
 
+/// Equality that also tells `-0.0` from `0.0`, which `PartialEq` does not: the encoder writes the sign.
+fn assert_same(got: &Value, want: &Value, label: &str) {
+    assert_eq!(got, want, "{label}");
+    let text = |v| encode(v, &EncodeOptions::default()).expect("parsed value encodes");
+    assert_eq!(text(got), text(want), "{label}");
+}
+
 fn run(b: &Block) {
     let label = format!("[{}] {:?}", b.section, b.fields);
     if let Some(json) = b.get("encode") {
@@ -174,7 +181,7 @@ fn run(b: &Block) {
         let want = parse(json.as_bytes(), &Options::default())
             .unwrap_or_else(|e| panic!("{label}: expected value does not parse: {e}"));
         match got {
-            Ok(v) => assert_eq!(v, want, "{label}"),
+            Ok(v) => assert_same(&v, &want, &label),
             Err(e) => panic!("{label}: expected a value, got {e}"),
         }
     } else if let Some(name) = result.strip_prefix("error ") {
@@ -245,6 +252,20 @@ fn a_wrong_example_would_fail() {
         ],
     };
     assert!(std::panic::catch_unwind(|| run(&b)).is_err());
+}
+
+#[test]
+fn a_wrong_sign_of_zero_would_fail() {
+    for (input, result) in [("-0", "ok 0.0"), ("[0.0]", "ok [-0.0]")] {
+        let b = Block {
+            section: "t".into(),
+            fields: vec![
+                ("input".into(), input.into()),
+                ("result".into(), result.into()),
+            ],
+        };
+        assert!(std::panic::catch_unwind(|| run(&b)).is_err(), "{input}");
+    }
 }
 
 #[test]

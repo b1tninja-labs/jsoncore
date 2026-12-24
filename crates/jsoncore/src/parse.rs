@@ -10,6 +10,9 @@ use crate::{BigIntegers, DuplicateKeys, Error, ErrorKind, LimitKind, Number, Opt
 /// Ceiling on `Limits::max_depth`: the parser recurses, and a caller-raised limit must not overflow the stack.
 const MAX_DEPTH: usize = 512;
 
+/// Ceiling on `Limits::max_number_len`: std's float parser returns wrong values for lexemes of hundreds of kilobytes.
+const MAX_NUMBER_LEN: usize = 4096;
+
 /// Members compared linearly before an index is built.
 const LINEAR_MEMBERS: usize = 8;
 
@@ -378,7 +381,7 @@ impl Parser<'_> {
             }
         }
         let bytes = self.input.get(start..self.pos).unwrap_or_default();
-        if bytes.len() > self.options.limits.max_number_len {
+        if bytes.len() > self.options.limits.max_number_len.min(MAX_NUMBER_LEN) {
             return Err(self.err(ErrorKind::Limit(LimitKind::NumberLen), start));
         }
         let Ok(text) = std::str::from_utf8(bytes) else {

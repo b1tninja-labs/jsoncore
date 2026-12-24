@@ -150,6 +150,59 @@ fn row_limit_string() {
 }
 
 #[test]
+fn string_budget_is_enforced_during_the_scan() {
+    let opts = with(Limits {
+        max_string_bytes: 4,
+        ..Limits::default()
+    });
+    // Invalid UTF-8 past the limit: a scan that ran on to the end of the run would report it instead.
+    let cases: [(&[u8], usize); 3] = [
+        (b"\"xxxxxxxx\xFF\"", 1),
+        (b"{\"xxxxxxxx\xFF\":1}", 2),
+        // The budget left after an escape, not the whole limit.
+        (b"\"ab\\nxx\xFF\"", 5),
+    ];
+    for (input, offset) in cases {
+        let e = parse(input, &opts).expect_err("limit");
+        assert_eq!(
+            (e.kind, e.offset),
+            (ErrorKind::Limit(LimitKind::String), offset),
+            "{input:?}"
+        );
+    }
+}
+
+#[test]
+fn array_len_is_refused_before_the_element_is_parsed() {
+    let opts = with(Limits {
+        max_array_len: 2,
+        ..Limits::default()
+    });
+    // The third element is malformed, so parsing it shows up as a different error.
+    let e = parse(b"[1,1,[!]]", &opts).expect_err("limit");
+    assert_eq!(
+        (e.kind, e.offset),
+        (ErrorKind::Limit(LimitKind::ArrayLen), 5)
+    );
+}
+
+#[test]
+fn an_object_flood_stops_at_the_limit() {
+    let opts = with(Limits {
+        max_object_len: 2,
+        ..Limits::default()
+    });
+    // Never closed: only a check made on each member can report the limit.
+    let members: Vec<String> = (0..50_000).map(|i| format!("\"k{i}\":1,")).collect();
+    let flood = format!("{{{}", members.concat());
+    let e = parse(flood.as_bytes(), &opts).expect_err("limit");
+    assert_eq!(
+        (e.kind, e.offset),
+        (ErrorKind::Limit(LimitKind::ObjectLen), 15)
+    );
+}
+
+#[test]
 fn row_limit_entries() {
     let arrays = with(Limits {
         max_array_len: 3,
@@ -288,6 +341,31 @@ fn object_len_is_refused_before_the_value_is_parsed() {
     // The value is malformed, so reaching it shows up as a different error.
     let e = parse(br#"{"a":[1,!]}"#, &opts).expect_err("limit");
     assert_eq!(e.kind, ErrorKind::Limit(LimitKind::ObjectLen));
+}
+
+#[test]
+fn a_raised_number_limit_is_capped() {
+    let opts = with(Limits {
+        max_number_len: usize::MAX,
+        ..Limits::default()
+    });
+    let float = |text: &str| parse(text.as_bytes(), &opts).map(|v| v.as_f64());
+    // 4096 bytes are accepted, and convert correctly even when the zeros and the exponent have to cancel.
+    let at = format!("0.{}1e4089", "0".repeat(4088));
+    assert_eq!(at.len(), 4096);
+    assert_eq!(float(&at).expect("at the ceiling"), Some(1.0));
+    let over = format!("0.{}1e4090", "0".repeat(4089));
+    assert_eq!(over.len(), 4097);
+    assert_eq!(
+        float(&over).expect_err("over the ceiling").kind,
+        ErrorKind::Limit(LimitKind::NumberLen)
+    );
+    // The lexeme std was seen to get wrong: it equals 1.0 and must be refused, not converted.
+    let huge = format!("0.{}1e700001", "0".repeat(700_000));
+    assert_eq!(
+        float(&huge).expect_err("over the ceiling").kind,
+        ErrorKind::Limit(LimitKind::NumberLen)
+    );
 }
 
 #[test]

@@ -1,5 +1,7 @@
 # Divergences from the seeds
 
+Source line numbers are those seen at review time (2026-12-23); later changes to `parse.rs` and `value.rs` moved them.
+
 Written 2026-12-23 for row `reuse_review`. `jsoncore` was read against its two seeds, which this project does not change:
 
 - **berkit**: `berkit/crates/berkit/tests/common/json.rs`, a test-only parser (cited as `berkit:LINE`). It is also

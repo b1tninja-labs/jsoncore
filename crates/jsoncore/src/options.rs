@@ -15,7 +15,7 @@ pub struct Limits {
     pub max_object_len: usize,
     /// Most values in the whole document.
     pub max_nodes: usize,
-    /// Longest number lexeme, in bytes.
+    /// Longest number lexeme, in bytes. The parser treats anything above 4096 as 4096.
     pub max_number_len: usize,
 }
 

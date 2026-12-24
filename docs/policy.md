@@ -247,7 +247,7 @@ output -0.0
 
 Section 6 forbids Infinity and NaN and calls `1E400` an interoperability risk. A number that converts to infinity is
 `FloatRange`. Underflow to zero is accepted as `F64(0.0)`. A lexeme longer than `Limits::max_number_len` (default 64
-bytes) is `Limit(NumberLen)` before any conversion. Rows: `numbers_float`. Corpus: `i_float_*`,
+bytes, never above 4096) is `Limit(NumberLen)` before any conversion. Rows: `numbers_float`. Corpus: `i_float_*`,
 `i_number_lexeme_too_long`.
 
 ```policy
