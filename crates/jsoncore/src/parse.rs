@@ -7,6 +7,9 @@ use std::collections::HashMap;
 
 use crate::{BigIntegers, DuplicateKeys, Error, ErrorKind, LimitKind, Number, Options, Value};
 
+/// Ceiling on `Limits::max_depth`: the parser recurses, and a caller-raised limit must not overflow the stack.
+const MAX_DEPTH: usize = 512;
+
 /// Members compared linearly before an index is built.
 const LINEAR_MEMBERS: usize = 8;
 
@@ -118,7 +121,7 @@ impl Parser<'_> {
 
     /// Checks depth on entry to a container and returns the depth of its children.
     fn enter(&self, depth: usize) -> Result<usize, Error> {
-        if depth >= self.options.limits.max_depth {
+        if depth >= self.options.limits.max_depth.min(MAX_DEPTH) {
             return Err(self.err(ErrorKind::Limit(LimitKind::Depth), self.pos));
         }
         Ok(depth.saturating_add(1))
@@ -179,6 +182,9 @@ impl Parser<'_> {
             if existing.is_some() && self.options.duplicate_keys == DuplicateKeys::Reject {
                 return Err(self.err(ErrorKind::DuplicateKey, key_offset));
             }
+            if existing.is_none() && members.len() >= self.options.limits.max_object_len {
+                return Err(self.err(ErrorKind::Limit(LimitKind::ObjectLen), key_offset));
+            }
             let value = self.value(child_depth)?;
             if let Some(i) = existing {
                 if self.options.duplicate_keys == DuplicateKeys::LastWins {
@@ -187,9 +193,6 @@ impl Parser<'_> {
                     }
                 }
             } else {
-                if members.len() >= self.options.limits.max_object_len {
-                    return Err(self.err(ErrorKind::Limit(LimitKind::ObjectLen), key_offset));
-                }
                 if let Some(map) = index.as_mut() {
                     map.insert(key.clone(), members.len());
                 }

@@ -197,5 +197,37 @@ fn row_encode_limits() {
     };
     let out = encode(&nested(2_000), &deep).unwrap();
     assert_eq!(out.len(), 2_000 * 2 + 4);
-    // Dropping a deep value is still recursive, so the depth here stays modest; see the ROADMAP note.
+
+    // A hand-built value a million deep is refused by the writer and then dropped, on a 2 MiB stack. Arrays and
+    // objects alternate so that both kinds of child are unlinked without recursion.
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(|| {
+            let mut v = Value::Null;
+            for i in 0..1_000_000 {
+                v = if i % 2 == 0 {
+                    Value::Array(vec![Value::Bool(true), v])
+                } else {
+                    Value::Object(vec![("s".into(), s("x")), ("v".into(), v)])
+                };
+            }
+            let e = encode(&v, &EncodeOptions::default()).unwrap_err();
+            assert_eq!(e.kind, ErrorKind::Limit(LimitKind::Depth));
+            drop(v);
+            // The single-child chain, the shape a hostile builder produces.
+            drop(nested(1_000_000));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn a_huge_indent_is_clamped_rather_than_panicking() {
+    let opts = EncodeOptions {
+        indent: Some(usize::MAX),
+        ..EncodeOptions::default()
+    };
+    let out = encode(&Value::Array(vec![Value::Null]), &opts).expect("encode");
+    assert_eq!(out.len(), "[\n".len() + 16 + "null\n]".len());
 }

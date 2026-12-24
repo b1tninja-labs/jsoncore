@@ -5,7 +5,7 @@
 pub struct Limits {
     /// Longest input accepted, in bytes.
     pub max_input_bytes: usize,
-    /// Deepest nesting of arrays and objects.
+    /// Deepest nesting of arrays and objects. The parser treats anything above 512 as 512.
     pub max_depth: usize,
     /// Longest decoded string or name, in bytes.
     pub max_string_bytes: usize,
@@ -71,7 +71,7 @@ pub struct Options {
 pub struct EncodeOptions {
     /// Order members by name, code point order.
     pub sort_keys: bool,
-    /// Indent with this many spaces per level; `None` is compact.
+    /// Indent with this many spaces per level (at most 16 are used); `None` is compact.
     pub indent: Option<usize>,
     /// Deepest nesting the encoder will write.
     pub max_depth: usize,

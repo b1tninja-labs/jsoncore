@@ -391,6 +391,9 @@ fn row_duplicate_keys() {
     for i in 0..50 {
         write!(big, "\"k{i}\":{i},").unwrap();
     }
+    // A name added after the index was built is caught too.
+    let late = format!("{big}\"k30\":0}}");
+    assert_eq!(kind(late.as_bytes()), ErrorKind::DuplicateKey);
     big.push_str("\"k7\":0}");
     assert_eq!(kind(big.as_bytes()), ErrorKind::DuplicateKey);
     let v = parse(big.as_bytes(), &with(DuplicateKeys::FirstWins)).unwrap();

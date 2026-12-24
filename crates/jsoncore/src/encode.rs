@@ -2,10 +2,6 @@
 //!
 //! Writing is iterative: an explicit stack, no more than `max_depth` frames deep, replaces recursion, so a hand-built
 //! deep `Value` returns `Limit(Depth)` and never overflows the call stack.
-//!
-//! Known limit: dropping a very deep `Value` is still recursive (the compiler-generated `Drop`). Making it iterative
-//! needs a `Drop` impl on `Value`, which forbids moving out of its variants for every other module, so it is not done
-//! here; `ROADMAP.md` carries the note on row `encode_limits`.
 
 use crate::{EncodeOptions, Error, ErrorKind, LimitKind, Number, Value};
 
@@ -119,7 +115,7 @@ fn enter(stack: &[Frame<'_>], options: &EncodeOptions) -> Result<(), Error> {
 
 /// In pretty mode, a line break and `depth` levels of indent.
 fn newline(out: &mut Vec<u8>, options: &EncodeOptions, depth: usize) {
-    if let Some(width) = options.indent {
+    if let Some(width) = options.indent.map(|w| w.min(16)) {
         out.push(b'\n');
         out.resize(out.len().saturating_add(width.saturating_mul(depth)), b' ');
     }

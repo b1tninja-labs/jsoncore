@@ -7,7 +7,7 @@ It was started because a sibling project (`symsrvkit`, whose MCP interface speak
 JSON library in the workspace (fit check 2026-12-20; `jsoncore` repeats the per-project check of Cargo manifests and
 ROADMAPs and found none either). The seeds are `berkit/crates/berkit/tests/common/json.rs` (a test-only parser: depth
 limit, surrogate pairs, exact `u64`; no input, string or entry limits, no duplicate-key policy) and
-`tlskit/tlskit-cli/src/json.rs` (an encoder: its escaping rule, including U+2028 and U+2029, is the one kept here).
+`tlskit/tlskit-cli/src/json.rs` (an encoder: its U+2028 and U+2029 escaping is kept here; unlike it, U+007F is written raw).
 They are read, not copied; neither is modified.
 
 ## Name

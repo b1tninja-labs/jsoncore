@@ -4,10 +4,11 @@
     clippy::expect_used,
     clippy::unwrap_used,
     clippy::panic,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
 )]
 
-use jsoncore::{ErrorKind, LimitKind, Limits, Options, Value, parse};
+use jsoncore::{DuplicateKeys, ErrorKind, LimitKind, Limits, Options, Value, parse};
 
 fn with(limits: Limits) -> Options {
     Options {
@@ -195,4 +196,119 @@ fn row_limit_entries() {
             .kind,
         ErrorKind::Limit(LimitKind::Nodes)
     );
+}
+
+// Row `limit_hostile_alloc`, see `docs/limits.md`. A counting global allocator needs `unsafe`, so these tests
+// measure what can be seen safely: the capacities held by the returned value. Transient memory is not measured.
+
+/// Heap bytes held by `v`, from the capacity of every `String` and `Vec` in it.
+fn retained(v: &Value) -> usize {
+    match v {
+        Value::String(s) => s.capacity(),
+        Value::Array(a) => {
+            a.capacity() * size_of::<Value>() + a.iter().map(retained).sum::<usize>()
+        }
+        Value::Object(m) => {
+            m.capacity() * size_of::<(String, Value)>()
+                + m.iter()
+                    .map(|(k, v)| k.capacity() + retained(v))
+                    .sum::<usize>()
+        }
+        _ => 0,
+    }
+}
+
+/// `[item,item,...]` with `count` items.
+fn array_of(item: &str, count: usize) -> String {
+    format!("[{}]", vec![item; count].join(","))
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn slot_sizes_are_the_ones_docs_limits_uses() {
+    assert_eq!(size_of::<Value>(), 32);
+    assert_eq!(size_of::<(String, Value)>(), 56);
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn retained_heap_is_at_most_64_bytes_per_input_byte() {
+    let arrays = format!("{}0{}", "[".repeat(63), "]".repeat(63));
+    let objects = format!("{}0{}", "{\"\":".repeat(63), "}".repeat(63));
+    let names = format!("{}0{}", "{\"k\":".repeat(63), "}".repeat(63));
+    let wide: Vec<String> = (0..60_000).map(|i| format!("\"{i}\":[0]")).collect();
+    let inputs = [
+        array_of(&arrays, 8191),
+        array_of(&objects, 3000),
+        array_of(&names, 2500),
+        array_of("[0]", 65_536),
+        array_of("\"a\"", 65_536),
+        array_of("{\"a\":\"a\"}", 65_536),
+        format!("{{{}}}", wide.join(",")),
+    ];
+    for input in &inputs {
+        let value = parse(input.as_bytes(), &Options::default()).expect("within default limits");
+        let held = retained(&value);
+        assert!(held <= 64 * input.len(), "{held} for {}", input.len());
+    }
+    // The worst case named in docs/limits.md: the bound is nearly reached.
+    let worst = &inputs[0];
+    let value = parse(worst.as_bytes(), &Options::default()).expect("within default limits");
+    assert_eq!((worst.len(), retained(&value)), (1_048_449, 66_314_368));
+}
+
+#[test]
+fn string_capacity_is_at_most_twice_its_length() {
+    // A long run followed by one escape makes the string grow by doubling.
+    let input = format!("\"{}\\n\"", "a".repeat(600_000));
+    let value = parse(input.as_bytes(), &Options::default()).expect("within default limits");
+    let held = retained(&value);
+    assert!(held > 600_001, "expected spare capacity, got {held}");
+    assert!(held <= 2 * 600_001, "{held}");
+}
+
+#[test]
+fn a_discarded_duplicate_is_not_retained() {
+    let big = array_of("[0]", 1000);
+    let input = format!("{{\"a\":{big},\"a\":0}}");
+    let options = Options {
+        duplicate_keys: DuplicateKeys::LastWins,
+        ..Options::default()
+    };
+    let value = parse(input.as_bytes(), &options).expect("within default limits");
+    assert!(retained(&value) <= 4 * size_of::<(String, Value)>() + 8);
+}
+
+#[test]
+fn object_len_is_refused_before_the_value_is_parsed() {
+    let opts = with(Limits {
+        max_object_len: 0,
+        ..Limits::default()
+    });
+    // The value is malformed, so reaching it shows up as a different error.
+    let e = parse(br#"{"a":[1,!]}"#, &opts).expect_err("limit");
+    assert_eq!(e.kind, ErrorKind::Limit(LimitKind::ObjectLen));
+}
+
+#[test]
+#[ignore = "needs a counting global allocator, which needs `unsafe`; owner decision, see docs/limits.md"]
+fn row_limit_hostile_alloc() {
+    panic!("not built: the peak heap of `parse` is not measured");
+}
+
+#[test]
+fn a_raised_depth_limit_is_capped_before_the_stack_runs_out() {
+    std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(|| {
+            let opts = with(Limits {
+                max_depth: usize::MAX,
+                ..Limits::default()
+            });
+            let e = parse("{\"a\":".repeat(5000).as_bytes(), &opts).expect_err("limit");
+            assert_eq!(e.kind, ErrorKind::Limit(LimitKind::Depth));
+        })
+        .expect("spawn")
+        .join()
+        .expect("join");
 }

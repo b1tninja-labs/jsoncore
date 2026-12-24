@@ -13,6 +13,30 @@ pub enum Number {
 }
 
 /// A JSON value. Objects keep member order.
+///
+/// # Depth and the call stack
+/// A `Value` built by hand can nest without bound ([`crate::Limits`] governs only what [`crate::parse`] builds).
+/// These do not recurse on the depth of the value: dropping it, and [`crate::encode`], which also refuses nesting
+/// beyond [`crate::EncodeOptions::max_depth`].
+///
+/// These are derived and **do recurse**, one level or more of the call stack per level of nesting, so a deep enough
+/// value overflows the stack and aborts the process: `clone` (and `clone_from`), `==` and `!=`, and `Debug`
+/// formatting (`{:?}`, `{:#?}`, and so `assert_eq!`, `dbg!` and `unwrap_err` on a result holding a `Value`).
+/// Bound the depth of a hand-built value before using them.
+///
+/// # Taking ownership of contents
+/// `Value` implements [`Drop`], so its contents cannot be moved out by pattern (`match v { Value::String(s) => s,
+/// .. }` on an owned `v` does not compile). Match on `&mut v` and use [`std::mem::take`]:
+///
+/// ```
+/// # use jsoncore::Value;
+/// let mut v = Value::String("text".into());
+/// let text = match &mut v {
+///     Value::String(s) => std::mem::take(s),
+///     _ => String::new(),
+/// };
+/// assert_eq!(text, "text");
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     /// `null`
@@ -27,6 +51,35 @@ pub enum Value {
     Array(Vec<Value>),
     /// An object as ordered members.
     Object(Vec<(String, Value)>),
+}
+
+/// Iterative, so that dropping a deep value cannot overflow the call stack. Containers are unlinked onto a heap
+/// stack before their parent is freed; a value without nested containers allocates nothing here.
+impl Drop for Value {
+    fn drop(&mut self) {
+        let mut stack = Vec::new();
+        unlink_nested(self, &mut stack);
+        while let Some(mut value) = stack.pop() {
+            unlink_nested(&mut value, &mut stack);
+        }
+    }
+}
+
+/// Moves the non-empty containers directly inside `value` onto `stack`. The other children are dropped here, which
+/// goes no deeper: they hold nothing that has a child.
+fn unlink_nested(value: &mut Value, stack: &mut Vec<Value>) {
+    fn nests(value: &Value) -> bool {
+        match value {
+            Value::Array(a) => !a.is_empty(),
+            Value::Object(m) => !m.is_empty(),
+            _ => false,
+        }
+    }
+    match value {
+        Value::Array(a) => stack.extend(a.drain(..).filter(nests)),
+        Value::Object(m) => stack.extend(m.drain(..).map(|(_, v)| v).filter(nests)),
+        _ => {}
+    }
 }
 
 impl Value {
