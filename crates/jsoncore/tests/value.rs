@@ -358,3 +358,20 @@ fn debug_stops_at_the_first_writer_error() {
         }
     }
 }
+
+#[test]
+fn clone_builds_each_container_at_its_final_length() {
+    let mut array = Vec::with_capacity(16);
+    array.push(Value::Null);
+    let mut members = Vec::with_capacity(16);
+    members.push(("a".to_string(), Value::Array(array)));
+    let copy = Value::Object(members).clone();
+    let Value::Object(members) = &copy else {
+        panic!("object");
+    };
+    assert_eq!(members.capacity(), members.len());
+    let Some((_, Value::Array(array))) = members.first() else {
+        panic!("array");
+    };
+    assert_eq!(array.capacity(), array.len());
+}
