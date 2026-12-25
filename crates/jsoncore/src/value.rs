@@ -1,7 +1,7 @@
 //! The document model.
 
 use std::fmt::{self, Write};
-use std::{iter, slice};
+use std::{iter, mem, slice};
 
 /// A JSON number, canonically typed: `I64` whenever the integer fits, `U64` only above `i64::MAX`, `F64` for
 /// anything with a fraction or exponent and for `-0`. `F64` is always finite.
@@ -83,37 +83,76 @@ fn unlink_nested(value: &mut Value, stack: &mut Vec<Value>) {
     }
 }
 
-/// Iterative: each value is copied with `Null` in place of its children, which are then filled in from a heap stack.
+type Member = (String, Value);
+
+/// One open array or object being copied: the source items still to copy and the copies made so far.
+enum Copying<'a> {
+    Elements(slice::Iter<'a, Value>, Vec<Value>),
+    /// The key is that of the member whose value is being copied.
+    Members(slice::Iter<'a, Member>, Vec<Member>, &'a String),
+}
+
+/// Iterative, with one entry on the heap stack per open container. Each copy is built at its final length, as the
+/// derived impl builds it.
 impl Clone for Value {
     fn clone(&self) -> Self {
-        let mut copy = Value::Null;
-        let mut work = Vec::new();
-        let mut next = Some((self, &mut copy));
-        while let Some((source, slot)) = next {
-            *slot = match source {
+        let mut open: Vec<Copying<'_>> = Vec::new();
+        let mut source = self;
+        loop {
+            // A container with something in it is opened and its first child is next; anything else is copied whole.
+            let mut copy = match source {
                 Value::Null => Value::Null,
                 Value::Bool(b) => Value::Bool(*b),
                 Value::Number(n) => Value::Number(*n),
                 Value::String(s) => Value::String(s.clone()),
-                Value::Array(a) => Value::Array(a.iter().map(|_| Value::Null).collect()),
+                Value::Array(a) => {
+                    let mut from = a.iter();
+                    if let Some(first) = from.next() {
+                        open.push(Copying::Elements(from, Vec::with_capacity(a.len())));
+                        source = first;
+                        continue;
+                    }
+                    Value::Array(Vec::new())
+                }
                 Value::Object(m) => {
-                    Value::Object(m.iter().map(|(k, _)| (k.clone(), Value::Null)).collect())
+                    let mut from = m.iter();
+                    if let Some((key, first)) = from.next() {
+                        open.push(Copying::Members(from, Vec::with_capacity(m.len()), key));
+                        source = first;
+                        continue;
+                    }
+                    Value::Object(Vec::new())
                 }
             };
-            match (source, slot) {
-                (Value::Array(from), Value::Array(to)) => work.extend(from.iter().zip(to)),
-                (Value::Object(from), Value::Object(to)) => {
-                    work.extend(from.iter().zip(to).map(|((_, v), (_, slot))| (v, slot)));
+            // Put the copy into its container, closing each container that this fills.
+            loop {
+                let Some(container) = open.last_mut() else {
+                    return copy;
+                };
+                match container {
+                    Copying::Elements(from, to) => {
+                        to.push(copy);
+                        if let Some(next) = from.next() {
+                            source = next;
+                            break;
+                        }
+                        copy = Value::Array(mem::take(to));
+                    }
+                    Copying::Members(from, to, key) => {
+                        to.push((key.clone(), copy));
+                        if let Some((next_key, next)) = from.next() {
+                            *key = next_key;
+                            source = next;
+                            break;
+                        }
+                        copy = Value::Object(mem::take(to));
+                    }
                 }
-                _ => {}
+                open.pop();
             }
-            next = work.pop();
         }
-        copy
     }
 }
-
-type Member = (String, Value);
 
 /// The pairs still to compare inside one open array or object.
 enum Pairs<'a> {
