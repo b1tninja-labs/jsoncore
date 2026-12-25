@@ -12,8 +12,8 @@ They are read, not copied; neither is modified.
 
 ## Name
 
-`jsonkit` is taken on crates.io (0.3.0, checked with `projecthub shells names --crates`); `jsoncore` is free on crates.io
-and PyPI. The crate stays `publish = false`; publishing is the owner's call.
+`jsonkit` is taken on crates.io (0.3.0, checked with `projecthub shells names --crates`), so the crate is `jsoncore`. The
+owner reserved that name on crates.io with a 0.0.1 placeholder (2026-12-22). Uploading a full release is the owner's call.
 
 ## Source
 

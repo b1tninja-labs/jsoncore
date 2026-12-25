@@ -2,17 +2,13 @@
 
 Strict, bounded, dependency-free RFC 8259 JSON codec
 
-Status: the parser and encoder are implemented; the crate is not published (`publish = false`, publishing is the owner's call). See `ROADMAP.md` for the obligations and `docs/policy.md` for the choices RFC 8259 leaves open.
+The choices RFC 8259 leaves open (duplicate keys, byte order mark, number range and so on) are listed in [docs/policy.md](https://github.com/b1tninja-labs/jsoncore/blob/main/docs/policy.md); [ROADMAP.md](https://github.com/b1tninja-labs/jsoncore/blob/main/ROADMAP.md) has the obligations.
 
 ## Use
 
-Depend on it by path or by git:
-
 ```toml
 [dependencies]
-jsoncore = { git = "https://github.com/b1tninja-labs/jsoncore.git" }
-# or, from a sibling checkout:
-# jsoncore = { path = "../jsoncore/crates/jsoncore" }
+jsoncore = "0.1"
 ```
 
 `parse` takes bytes and `encode` returns them; both are bounded by the options passed in:
@@ -36,4 +32,4 @@ fn main() -> Result<(), Error> {
     cargo test
     cargo doc --no-deps
 
-Minimum supported Rust version: 1.85 (see `docs/msrv.md`). Contributing: `CONTRIBUTING.md`.
+Minimum supported Rust version: 1.85 (see [docs/msrv.md](https://github.com/b1tninja-labs/jsoncore/blob/main/docs/msrv.md)). Contributing: [CONTRIBUTING.md](https://github.com/b1tninja-labs/jsoncore/blob/main/CONTRIBUTING.md).
